@@ -7,13 +7,15 @@
 # directory. Instead we take an explicit 'backup current controlfile' (ctl_%U)
 # inside the run block below, and the restore uses that piece. This keeps the
 # source strictly read-only (its RMAN configuration is never modified).
+# Session-scoped compression algorithm - SET at the RMAN session level (NOT a
+# persistent CONFIGURE), so the source's RMAN configuration is unchanged. It
+# MUST be outside the run block (inside it RMAN raises RMAN-03032). BASIC needs
+# no extra license; LOW, MEDIUM and HIGH require the Oracle Advanced Compression
+# option.
+set compression algorithm '${SOURCE_RMAN_COMPRESSION}';
 run {
   # SOURCE_RMAN_CHANNELS disk channels (default 1), allocated for this job only.
 ${RMAN_ALLOCATE_CHANNELS}
-  # Job-scoped compression algorithm (SET, not CONFIGURE), so the source's RMAN
-  # configuration is unchanged. BASIC needs no extra license; LOW, MEDIUM and
-  # HIGH require the Oracle Advanced Compression option.
-  set compression algorithm '${SOURCE_RMAN_COMPRESSION}';
   # Job-scoped only (reverts at end of run) - this is NOT a persistent CONFIGURE,
   # so the source's RMAN configuration is left unchanged. If the source happens
   # to have controlfile autobackup ON, this makes that autobackup land in our run
