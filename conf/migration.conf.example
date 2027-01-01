@@ -49,6 +49,15 @@ SOURCE_BACKUP_DIR=/u01/backup/migration
 # Backup tag. Left unset it is materialized to MIG_<UTC_TS> and recorded in the
 # run manifest so a resume reuses the same tag.
 #SOURCE_BACKUP_TAG=
+# Number of RMAN disk channels for the source backup (1-64, default 1). The
+# channels are allocated inside the backup run block only, so the source's
+# persistent RMAN configuration is not changed. Raise it for medium and large
+# databases, for example to the number of source CPU cores you can spare.
+#SOURCE_RMAN_CHANNELS=1
+# RMAN compression algorithm for the backup: BASIC | LOW | MEDIUM | HIGH
+# (default BASIC). BASIC needs no extra license. LOW, MEDIUM and HIGH require
+# the Oracle Advanced Compression option and are not available on SE2.
+#SOURCE_RMAN_COMPRESSION=BASIC
 # Expected source major version (advisory preflight check).
 SOURCE_EXPECTED_VERSION=19
 # Expected source database character set (advisory preflight check).
@@ -138,6 +147,11 @@ TARGET_DATAFILE_DEST=/u02/oradata
 TARGET_STAGING_MEMORY_MB=2048
 # Expected target major version prefix for the registry check (23 for 23ai/26ai).
 TARGET_EXPECTED_VERSION=23
+# Number of RMAN disk channels for the restore and recovery on the target
+# (1-64, default 1). With 1, RMAN uses its automatic channel. Raise it for
+# medium and large databases, for example to the number of target vCPUs you
+# can spare. Channels are allocated for the restore job only.
+#TARGET_RMAN_CHANNELS=1
 
 
 #------------------------------------------------------------------------------
