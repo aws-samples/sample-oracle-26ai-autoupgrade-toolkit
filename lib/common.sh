@@ -93,6 +93,7 @@ KNOWN_CONFIG_KEYS="\
 SOURCE_HOST SOURCE_SSH_USER SOURCE_SSH_PORT SOURCE_SSH_KEY SOURCE_OS_USER \
 SOURCE_ORACLE_BASE SOURCE_ORACLE_HOME SOURCE_ORACLE_SID SOURCE_DB_NAME \
 SOURCE_BACKUP_DIR SOURCE_BACKUP_TAG SOURCE_EXPECTED_VERSION \
+SOURCE_RMAN_CHANNELS SOURCE_RMAN_COMPRESSION TARGET_RMAN_CHANNELS \
 SOURCE_EXPECTED_CHARSET SOURCE_DATAFILE_PATHS \
 SOURCE_CONN_MODE SOURCE_DB_HOST SOURCE_DB_PORT SOURCE_DB_SERVICE SOURCE_CONNECT_STRING \
 SOURCE_DB_USER SOURCE_DB_ROLE SOURCE_RMAN_ROLE SOURCE_DB_PASSWORD \
@@ -380,6 +381,8 @@ apply_config_defaults() {
   _default_if_empty SOURCE_DB_NAME "$(_getvar SOURCE_ORACLE_SID)"
   _default_if_empty SOURCE_EXPECTED_VERSION "19"
   _default_if_empty SOURCE_EXPECTED_CHARSET "AL32UTF8"
+  _default_if_empty SOURCE_RMAN_CHANNELS "1"
+  _default_if_empty SOURCE_RMAN_COMPRESSION "BASIC"
 
   _default_if_empty TARGET_HOST "localhost"
   _default_if_empty TARGET_SSH_USER "oracle"
@@ -387,6 +390,7 @@ apply_config_defaults() {
   _default_if_empty TARGET_OS_USER "oracle"
   _default_if_empty TARGET_REDO_DEST "$(_getvar TARGET_DATAFILE_DEST)"
   _default_if_empty TARGET_STAGING_MEMORY_MB "2048"
+  _default_if_empty TARGET_RMAN_CHANNELS "1"
   _default_if_empty TARGET_EXPECTED_VERSION "23"
 
   _default_if_empty TRANSPORT_METHOD "scp"
@@ -561,6 +565,22 @@ validate_config() {
   _check_enum BEHAVIOR_AUDIT_REMEDIATION_SCOPE "staging both source"
   _check_enum BEHAVIOR_PROOF_MATCH "exact nonzero"
   _check_enum BEHAVIOR_TEARDOWN_STAGING "manual on_success never"
+
+  # RMAN backup options. Both are applied per job inside the backup run block
+  # (ALLOCATE CHANNEL / SET COMPRESSION ALGORITHM), never as a persistent
+  # CONFIGURE on the source.
+  _check_int SOURCE_RMAN_CHANNELS
+  local _rman_ch; _rman_ch="$(_getvar SOURCE_RMAN_CHANNELS)"
+  if [ -n "$_rman_ch" ] && _is_int "$_rman_ch" && { [ "$_rman_ch" -lt 1 ] || [ "$_rman_ch" -gt 64 ]; }; then
+    add_err "SOURCE_RMAN_CHANNELS must be between 1 and 64, got '$_rman_ch'"
+  fi
+  _check_int TARGET_RMAN_CHANNELS
+  _rman_ch="$(_getvar TARGET_RMAN_CHANNELS)"
+  if [ -n "$_rman_ch" ] && _is_int "$_rman_ch" && { [ "$_rman_ch" -lt 1 ] || [ "$_rman_ch" -gt 64 ]; }; then
+    add_err "TARGET_RMAN_CHANNELS must be between 1 and 64, got '$_rman_ch'"
+  fi
+  _setvar SOURCE_RMAN_COMPRESSION "$(_uc "$(_getvar SOURCE_RMAN_COMPRESSION)")"
+  _check_enum SOURCE_RMAN_COMPRESSION "BASIC LOW MEDIUM HIGH"
 
   _check_sid SOURCE_ORACLE_SID
   _check_sid TARGET_CDB_SID
@@ -751,6 +771,8 @@ print_resolved_plan() {
   plan "  staging SID / db_name   = $(_getvar TARGET_STAGING_SID) / $(_getvar TARGET_STAGING_DB_NAME)"
   plan "  target PDB name         = $(_getvar TARGET_PDB_NAME)"
   plan "  backup tag / run dir    = $(_getvar SOURCE_BACKUP_TAG) / $(_getvar SOURCE_BACKUP_RUN_DIR)"
+  plan "  RMAN channels / algo    = $(_getvar SOURCE_RMAN_CHANNELS) / $(_getvar SOURCE_RMAN_COMPRESSION)"
+  plan "  restore RMAN channels   = $(_getvar TARGET_RMAN_CHANNELS)"
   plan "  transfer method         = $(_getvar TRANSPORT_METHOD)"
   return 0
 }

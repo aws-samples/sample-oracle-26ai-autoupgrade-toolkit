@@ -112,6 +112,26 @@ alter database tempfile '${path}' drop including datafiles;
   printf '%s' "$body"
 }
 
+# RMAN channel lines for the restore run block. With TARGET_RMAN_CHANNELS=1
+# (default) nothing is emitted, so RMAN uses its automatic channel exactly as
+# before. With N>1, N disk channels are allocated and released inside the run
+# block only (job-scoped) to parallelize restore and recovery.
+_tr_channel_lines() {
+  local mode="$1" n i out=""
+  n="$(_getvar TARGET_RMAN_CHANNELS)"
+  if ! _is_int "$n" || [ "$n" -le 1 ]; then printf ''; return 0; fi
+  for (( i=1; i<=n; i++ )); do
+    if [ "$mode" = "allocate" ]; then
+      out="${out}  allocate channel t${i} device type disk;"
+    else
+      out="${out}  release channel t${i};"
+    fi
+    if [ "$i" -lt "$n" ]; then out="${out}
+"; fi
+  done
+  printf '%s' "$out"
+}
+
 _tr_render() {
   _tr_derive_tokens
   mkdir -p "$RUN_RENDER_DIR/sql"
@@ -132,6 +152,8 @@ _tr_render() {
   render_vars_put STAGING_PFILE "$STAGING_PFILE"
   render_vars_put SOURCE_DBID "$SOURCE_DBID_VAL"
   render_vars_put SHIPPED_CTL_AUTOBACKUP_PIECE "$SHIPPED_CTL_AUTOBACKUP_PIECE"
+  render_vars_put RMAN_RESTORE_ALLOCATE_CHANNELS "$(_tr_channel_lines allocate)"
+  render_vars_put RMAN_RESTORE_RELEASE_CHANNELS "$(_tr_channel_lines release)"
   mig_render_tool rman_restore.rman.tmpl "$RUN_RENDER_DIR/rman_restore.rman"
 
   render_vars_reset

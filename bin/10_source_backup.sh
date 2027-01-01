@@ -22,6 +22,27 @@ if [ -z "${_MIG_COMMON_SH_LOADED:-}" ]; then
   . "$_d/lib/common.sh"
 fi
 
+# RMAN channel lines for the backup run block. SOURCE_RMAN_CHANNELS (default 1)
+# disk channels are allocated inside the run block only (job-scoped), so the
+# source's persistent RMAN configuration (CONFIGURE ... PARALLELISM) is never
+# changed. Each channel writes to the per-tag run dir with a unique %U name.
+_sb_channel_lines() {
+  local mode="$1" n i out="" fmt
+  n="$(_getvar SOURCE_RMAN_CHANNELS)"
+  if ! _is_int "$n" || [ "$n" -lt 1 ]; then n=1; fi
+  fmt="$(_getvar SOURCE_BACKUP_RUN_DIR)/db_%U"
+  for (( i=1; i<=n; i++ )); do
+    if [ "$mode" = "allocate" ]; then
+      out="${out}  allocate channel c${i} device type disk format '${fmt}';"
+    else
+      out="${out}  release channel c${i};"
+    fi
+    if [ "$i" -lt "$n" ]; then out="${out}
+"; fi
+  done
+  printf '%s' "$out"
+}
+
 _sb_render() {
   render_vars_reset
   render_vars_put SOURCE_CAPTURE_SPOOL "$(_getvar SOURCE_BACKUP_RUN_DIR)/source_capture.lst"
@@ -32,7 +53,9 @@ _sb_render() {
   mig_render_sql proof_rowcount.sql.tmpl proof_rowcount.sql >/dev/null
 
   render_vars_reset
-  render_vars_add_config SOURCE_BACKUP_RUN_DIR SOURCE_BACKUP_TAG
+  render_vars_add_config SOURCE_BACKUP_RUN_DIR SOURCE_BACKUP_TAG SOURCE_RMAN_COMPRESSION
+  render_vars_put RMAN_ALLOCATE_CHANNELS "$(_sb_channel_lines allocate)"
+  render_vars_put RMAN_RELEASE_CHANNELS "$(_sb_channel_lines release)"
   mig_render_tool rman_backup.rman.tmpl "$RUN_RENDER_DIR/rman_backup.rman"
 }
 

@@ -342,6 +342,8 @@ live in [`conf/migration.conf.example`](conf/migration.conf.example).
 | `SOURCE_DB_NAME` | no | = `SOURCE_ORACLE_SID` | DB name of the source (used for the restore's `db_name` and as the default final name). |
 | `SOURCE_BACKUP_DIR` | **yes** | — | Directory on the source where the RMAN backup is written. Needs free space. |
 | `SOURCE_BACKUP_TAG` | no | `MIG_<UTC_TS>` | Backup tag. Left unset it is auto‑generated and stored in the manifest so later phases/resumes reuse the same one. |
+| `SOURCE_RMAN_CHANNELS` | no | `1` | Number of RMAN disk channels for the source backup (1–64). Allocated inside the backup's `run {}` block only, so the source's persistent RMAN configuration is never changed. The default of 1 is fine for small databases; for medium and large databases raise it (for example to the number of source CPU cores you can spare) to cut backup time. |
+| `SOURCE_RMAN_COMPRESSION` | no | `BASIC` | RMAN compression algorithm: `BASIC` \| `LOW` \| `MEDIUM` \| `HIGH`. Applied per job with `set compression algorithm`, not `CONFIGURE`. **`BASIC` needs no extra license; `LOW`/`MEDIUM`/`HIGH` require the Oracle Advanced Compression option** and are not available on Standard Edition 2. Preflight warns when the value is not `BASIC`. |
 | `SOURCE_EXPECTED_VERSION` | no | `19` | Advisory preflight check of the source major version. |
 | `SOURCE_EXPECTED_CHARSET` | no | `AL32UTF8` | Advisory preflight check of the character set. |
 | `SOURCE_DATAFILE_PATHS` | only as a fallback | — | Space‑separated datafile/redo paths, used **only** for the datafile/redo overlap check when the source is unreachable at preflight. |
@@ -373,6 +375,7 @@ live in [`conf/migration.conf.example`](conf/migration.conf.example).
 | `TARGET_STAGING_DB_NAME` | yes if `MATCH_SOURCE_NAME=false` | = `SOURCE_DB_NAME` | The staging DB name. If it differs from `SOURCE_DB_NAME`, a `nid` rename runs. |
 | `TARGET_PDB_NAME` | yes if `MATCH_SOURCE_NAME=false` | derived from `SOURCE_DB_NAME` | Name of the PDB created in the CDB. Regex `^[A-Za-z][A-Za-z0-9_$]{0,29}$`. |
 | `TARGET_STAGING_MEMORY_MB` | no | `2048` | Memory (MB) for the staging instance. Minimum `800`. Split 75% SGA / 25% PGA internally. |
+| `TARGET_RMAN_CHANNELS` | no | `1` | Number of RMAN disk channels for the restore and recovery on the target (1–64). With `1`, RMAN uses its automatic channel, as before. For medium and large databases, raise it (for example to the number of target vCPUs you can spare) to cut restore time. Allocated inside the restore's `run {}` block only. |
 | `TARGET_EXPECTED_VERSION` | no | `23` | Version prefix the registry must match at verify (26ai reports `23.x`). |
 | `TARGET_PDB_SLOT_LIMIT` | no | = `max_pdbs` | Your **licensed** maximum number of user PDBs in the CDB. Preflight fails fast if adding this PDB would exceed it. Set it to your real ceiling — commonly `3` without the Multitenant option (and on Amazon EC2); `max_pdbs` alone can read higher than the enforced cap. |
 
@@ -622,7 +625,7 @@ exit code. In `--dry-run`, every phase only renders templates and prints a plan.
 2. Captures the **proof scalar** (`BEHAVIOR_PROOF_QUERY`) → `PROOF_SOURCE_VALUE`.
 3. If `BEHAVIOR_AUDIT_REMEDIATION=true` and scope includes the source, **moves**
    stale UNIAUD `.bin` files aside.
-4. Runs the RMAN **compressed level‑0** backup + `plus archivelog` + controlfile
+4. Runs the RMAN **compressed level‑0** backup (`SOURCE_RMAN_CHANNELS` channels, `SOURCE_RMAN_COMPRESSION` algorithm) + `plus archivelog` + controlfile
    + spfile into `SOURCE_BACKUP_RUN_DIR`. It does **not** run a persistent
    `configure controlfile autobackup` on the source; a job-scoped `set controlfile
    autobackup format` keeps any autobackup (if the source has it ON) inside the
@@ -645,7 +648,7 @@ exit code. In `--dry-run`, every phase only renders templates and prints a plan.
    what avoids ORA‑01103) and OMF `db_create_file_dest=<TARGET_DATAFILE_DEST>`.
 3. RMAN: `startup nomount` → `restore controlfile` (from the shipped `ctl_%U`
    piece, with an autobackup‑format fallback) → `mount` → `catalog` the transfer dir →
-   `restore database` → `switch datafile all` → `recover database`.
+   `restore database` → `switch datafile all` → `recover database` (using `TARGET_RMAN_CHANNELS` channels when set above 1).
 4. SQL*Plus: **relocate redo** to unique names, **OPEN RESETLOGS**, **relocate
    tempfiles** (recreated with a unique, PDB‑prefixed name under
    `TARGET_DATAFILE_DEST`).

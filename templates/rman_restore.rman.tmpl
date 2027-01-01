@@ -9,9 +9,13 @@ restore controlfile from '${SHIPPED_CTL_AUTOBACKUP_PIECE}';
 alter database mount;
 catalog start with '${TARGET_TRANSFER_DIR}' noprompt;
 run {
+  # TARGET_RMAN_CHANNELS > 1 allocates that many disk channels for this job only;
+  # with the default of 1 the line below is empty and RMAN's automatic channel is used.
+${RMAN_RESTORE_ALLOCATE_CHANNELS}
   set newname for database to new;
   restore database;
   switch datafile all;
   recover database;
+${RMAN_RESTORE_RELEASE_CHANNELS}
 }
 exit

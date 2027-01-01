@@ -300,6 +300,18 @@ select 'PDBSLOT=' || used || ':' || maxp from (select (select count(*) from v\$p
   return 0
 }
 
+# Advisory RMAN backup options check. Never fails preflight; warns when the
+# chosen compression algorithm needs the Advanced Compression option.
+_preflight_rman_options() {
+  local alg ch
+  alg="$(_getvar SOURCE_RMAN_COMPRESSION)"; ch="$(_getvar SOURCE_RMAN_CHANNELS)"
+  log "RMAN backup: ${ch} channel(s), compression algorithm ${alg}; restore: $(_getvar TARGET_RMAN_CHANNELS) channel(s)"
+  if [ "$alg" != "BASIC" ]; then
+    log_warn "SOURCE_RMAN_COMPRESSION=${alg} requires an Oracle Advanced Compression option license on the source and is not available on Standard Edition 2. Use BASIC unless you hold that license."
+  fi
+  return 0
+}
+
 step_preflight() {
   if dryrun; then
     _preflight_render
@@ -308,7 +320,8 @@ step_preflight() {
     plan "            local copy), probe privilege drop (SOURCE+TARGET), verify Oracle"
     plan "            homes/binaries, SSH key perms, SOURCE OPEN READ WRITE, a free PDB slot in"
     plan "            the target CDB, free space sized from live SOURCE totals, and single-host"
-    plan "            SID/datafile/redo isolation."
+    plan "            SID/datafile/redo isolation, and report the RMAN backup channels and"
+    plan "            compression algorithm (warning if it is not BASIC)."
     return 0
   fi
   step_begin preflight
@@ -317,6 +330,7 @@ step_preflight() {
   _preflight_transport     || step_fail preflight "$EXIT_PREFLIGHT"
   _preflight_privilege     || step_fail preflight "$EXIT_PREFLIGHT"
   _preflight_homes         || step_fail preflight "$EXIT_PREFLIGHT"
+  _preflight_rman_options
   _preflight_ssh_keys      || step_fail preflight "$EXIT_PREFLIGHT"
   _preflight_source_open_rw|| step_fail preflight "$EXIT_PREFLIGHT"
   _preflight_pdb_slots     || step_fail preflight "$EXIT_PREFLIGHT"
